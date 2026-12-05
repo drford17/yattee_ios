@@ -43,9 +43,10 @@ enum PerfCounter {
 
     /// Returns the counts accumulated since the last call and resets them.
     static func take() -> [String: Int] {
-        counts.withLock {
-            defer { $0 = [:] }
-            return $0
+        counts.withLock { values in
+            let snapshot = values
+            values = [:]
+            return snapshot
         }
     }
 }
