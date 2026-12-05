@@ -51,7 +51,7 @@ struct AddRemoteServerView: View {
 
     // MARK: - URL Entry
 
-    @State private var urlString = ""
+    @State private var urlString = ForkDefaults.serverURL
 
     // MARK: - Server Configuration
 
@@ -63,7 +63,7 @@ struct AddRemoteServerView: View {
 
     // HTTP Basic Auth credentials. Required for Yattee Server, optional for any other
     // instance type that sits behind a reverse proxy requiring HTTP Basic Auth.
-    @State private var basicAuthUsername = ""
+    @State private var basicAuthUsername = ForkDefaults.serverUsername
     @State private var basicAuthPassword = ""
     @State private var isValidatingCredentials = false
     @State private var credentialValidationError: String?

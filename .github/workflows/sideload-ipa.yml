@@ -1,0 +1,73 @@
+name: Build unsigned iOS IPA (sideload)
+
+# Builds an unsigned Yattee.ipa for SideStore / LiveContainer, which re-sign it on device.
+# No Apple account or certificates needed.
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths-ignore:
+      - '**.md'
+      - 'altstore-source.json'
+
+permissions:
+  contents: write
+
+concurrency:
+  group: sideload-ipa
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: macos-26
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Select newest Xcode
+        run: |
+          XC=$(ls -d /Applications/Xcode*.app | sort -V | tail -1)
+          sudo xcode-select -s "$XC"
+          xcodebuild -version
+
+      - name: Resolve Swift packages
+        run: xcodebuild -resolvePackageDependencies -project Yattee.xcodeproj -scheme Yattee
+
+      - name: Build (unsigned)
+        run: |
+          set -o pipefail
+          xcodebuild archive \
+            -project Yattee.xcodeproj \
+            -scheme Yattee \
+            -configuration Release \
+            -destination 'generic/platform=iOS' \
+            -archivePath "$RUNNER_TEMP/Yattee.xcarchive" \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGN_IDENTITY="" \
+            DEVELOPMENT_TEAM="" \
+            | tail -n 200
+
+      - name: Package IPA
+        run: |
+          APP=$(find "$RUNNER_TEMP/Yattee.xcarchive/Products/Applications" -maxdepth 1 -name '*.app' | head -1)
+          mkdir -p "$RUNNER_TEMP/ipa/Payload"
+          cp -R "$APP" "$RUNNER_TEMP/ipa/Payload/"
+          (cd "$RUNNER_TEMP/ipa" && zip -qry "$GITHUB_WORKSPACE/Yattee-sideload.ipa" Payload)
+          ls -lh Yattee-sideload.ipa
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Yattee-sideload
+          path: Yattee-sideload.ipa
+
+      - name: Publish to "sideload-latest" release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release delete sideload-latest --yes --cleanup-tag || true
+          gh release create sideload-latest Yattee-sideload.ipa \
+            --title "Sideload build $(git rev-parse --short HEAD)" \
+            --notes "Unsigned IPA from ${GITHUB_SHA}. Import into LiveContainer or SideStore." \
+            --prerelease
