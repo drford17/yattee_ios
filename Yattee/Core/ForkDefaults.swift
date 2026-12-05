@@ -13,4 +13,7 @@ enum ForkDefaults {
 
     /// HTTP Basic Auth user for the Yattee Server.
     static let serverUsername = "dford"
+
+    /// iCloud sync (CloudKit) is off: the fork has no iCloud container.
+    static let cloudKitEnabled = false
 }

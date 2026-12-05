@@ -19,6 +19,8 @@ enum CloudKitAvailability {
     /// an embedded profile (App Store, TestFlight, simulator) always carry the
     /// correct entitlements and are treated as available.
     static let isAvailable: Bool = {
+        // Fork: no iCloud container is provisioned for com.drford17.yattee.
+        guard ForkDefaults.cloudKitEnabled else { return false }
         guard let entitlements = embeddedProvisioningEntitlements() else {
             return true
         }
