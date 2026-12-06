@@ -27,6 +27,8 @@ struct SearchView: View {
 
     @State private var showFilterSheet = false
     @State private var selectedSearchInstance: Instance?
+    /// Fork: per-site search (sites come from the Yattee Server's /info).
+    @State private var siteSearch = SiteSearchModel()
     @State private var searchViewModel: SearchViewModel?
     @State private var searchHistory: [SearchHistory] = []
     @State private var recentChannels: [RecentChannel] = []
@@ -126,6 +128,10 @@ struct SearchView: View {
                 suppressNextTextChangeSearch = false
                 return
             }
+            if siteSearch.isActive {
+                siteSearch.clear()
+                return
+            }
             if newValue.isEmpty {
                 searchViewModel?.clearResults()  // Clear everything when empty
                 searchViewModel?.filters = .defaults
@@ -138,6 +144,9 @@ struct SearchView: View {
         }
         .task {
             initializeViewModel()
+        }
+        .task(id: searchInstance?.id) {
+            await siteSearch.loadSites(instance: searchInstance, appEnvironment: appEnvironment)
         }
         .task(id: initialQuery) {
             // Auto-execute search when opened with an initial query
@@ -273,6 +282,18 @@ struct SearchView: View {
         }
         #else
         searchContent
+        .safeAreaInset(edge: .top, spacing: 0) {
+            SiteSearchPicker(sites: siteSearch.sites, selected: siteSearch.selectedSite) { site in
+                siteSearch.select(site)
+                if !searchTextBinding.wrappedValue.isEmpty {
+                    if site.mode == .native {
+                        Task { await searchViewModel?.search(query: searchTextBinding.wrappedValue) }
+                    } else {
+                        runSiteSearch()
+                    }
+                }
+            }
+        }
         .navigationTitle(String(localized: "tabs.search"))
         .toolbarTitleDisplayMode(.inlineLarge)
         .toolbar {
@@ -320,6 +341,10 @@ struct SearchView: View {
         }
         .searchable(text: searchTextBinding, prompt: Text(String(localized: "search.placeholder")))
         .onSubmit(of: .search) {
+            if siteSearch.isActive {
+                runSiteSearch()
+                return
+            }
             searchViewModel?.cancelSuggestions()
             #if !os(macOS)
             // On macOS the content type picker is always visible, so preserve the
@@ -345,6 +370,13 @@ struct SearchView: View {
         Group {
             if searchTextBinding.wrappedValue.isEmpty {
                 emptySearchView
+            } else if siteSearch.isActive {
+                SiteSearchResultsView(
+                    model: siteSearch,
+                    rowStyle: rowStyle,
+                    onLoadMore: { siteSearch.loadMore(instance: searchInstance, appEnvironment: appEnvironment) },
+                    onRetry: { runSiteSearch() }
+                )
             } else if let vm = searchViewModel {
                 if !vm.hasSearched {
                     if !vm.suggestions.isEmpty && !hasResults {
@@ -370,6 +402,15 @@ struct SearchView: View {
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
             }
         }
+    }
+
+    /// Fork: runs the selected non-YouTube site search for the current text.
+    private func runSiteSearch() {
+        siteSearch.search(
+            query: searchTextBinding.wrappedValue,
+            instance: searchInstance,
+            appEnvironment: appEnvironment
+        )
     }
 
     private func initializeViewModel() {
@@ -669,6 +710,9 @@ struct SearchView: View {
             if searchHistory.isEmpty && recentChannels.isEmpty && recentPlaylists.isEmpty {
                 // Empty state with icon
                 VStack(spacing: 24) {
+                    // Fork: show the source picker even before the first search
+                    instancePickerView
+
                     Spacer(minLength: 60)
 
                     Image(systemName: "magnifyingglass")
