@@ -221,6 +221,8 @@ struct MediaSourcesView: View {
             .overlay(
                 ScrollView {
                     LazyVStack(spacing: 0) {
+                        liveTVSection
+
                         if let settings = sourcesSettings, !settings.groupByType {
                             // Ungrouped: All sources in one section
                             allSourcesSection(settings)
@@ -240,6 +242,43 @@ struct MediaSourcesView: View {
                 }
             }
             #endif
+    }
+
+    /// Live TV (Xtream IPTV) on top: one row into the channel guide.
+    @ViewBuilder
+    private var liveTVSection: some View {
+        sectionHeader(String(localized: "liveTV.title", defaultValue: "Live TV"))
+        sectionCard {
+            NavigationLink(value: NavigationDestination.liveTV) {
+                HStack(spacing: 12) {
+                    Image(systemName: "tv.and.mediabox")
+                        .font(.title3)
+                        .foregroundStyle(.red)
+                        .frame(width: 32)
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(String(localized: "liveTV.title", defaultValue: "Live TV"))
+                            .fontWeight(.semibold)
+                        Text(XtreamClient.shared.account?.server.host ?? String(localized: "liveTV.addProvider", defaultValue: "Add your IPTV provider"))
+                            .font(.subheadline)
+                            .foregroundStyle(.secondary)
+                    }
+                    Spacer()
+                    #if !os(tvOS)
+                    Image(systemName: "chevron.right")
+                        .font(.footnote.weight(.semibold))
+                        .foregroundStyle(.tertiary)
+                    #endif
+                }
+                .padding(.vertical, 10)
+                .padding(.horizontal, 16)
+                .contentShape(Rectangle())
+            }
+            #if os(macOS)
+            .buttonStyle(.plain)
+            #else
+            .foregroundStyle(.primary)
+            #endif
+        }
     }
 
     @ViewBuilder
