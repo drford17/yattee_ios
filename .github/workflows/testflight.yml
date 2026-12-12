@@ -60,7 +60,8 @@ jobs:
             DEVELOPMENT_TEAM="${{ secrets.TEAM_ID }}" \
             CODE_SIGN_STYLE=Automatic \
             CURRENT_PROJECT_VERSION="$BUILD" \
-            | tail -n 200
+            > /tmp/archive.log 2>&1 || { echo "::group::Compiler errors"; grep -E "error:" /tmp/archive.log | sort -u | head -50; echo "::endgroup::"; tail -n 60 /tmp/archive.log; exit 65; }
+          tail -n 40 /tmp/archive.log
 
       - name: Export and upload to App Store Connect
         run: |

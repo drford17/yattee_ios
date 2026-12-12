@@ -159,7 +159,7 @@ struct LiveTVView: View {
     }
 
     private func play(_ channel: XtreamChannel) {
-        Task {
+        Task { @MainActor in
             do {
                 let url = try await XtreamClient.shared.streamURL(for: channel)
                 let now = await XtreamClient.shared.nowNext(channel).first
@@ -183,9 +183,9 @@ struct LiveTVView: View {
                 )
                 let stream = Stream(url: url, format: format, isLive: true,
                                     mimeType: format == "m3u8" ? "application/x-mpegURL" : "video/mp2t")
-                await MainActor.run { appEnvironment?.playerService.openVideo(video, stream: stream) }
+                appEnvironment?.playerService.openVideo(video, stream: stream)
             } catch {
-                await MainActor.run { self.error = error.localizedDescription }
+                self.error = error.localizedDescription
             }
         }
     }
