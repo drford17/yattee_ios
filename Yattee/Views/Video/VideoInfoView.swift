@@ -1310,9 +1310,49 @@ struct VideoInfoView: View {
         #endif
     }
 
+    #if os(iOS)
+    private func appleTVCircle(_ icon: String) -> some View {
+        Image(systemName: icon)
+            .font(.system(size: 18, weight: .semibold))
+            .foregroundStyle(.white)
+            .frame(width: 50, height: 50)
+            .background(Color(white: 0.2), in: Circle())
+            .contentShape(Circle())
+    }
+    #endif
+
     private var actionButtons: some View {
         VStack(spacing: 12) {
-            #if !os(tvOS)
+            #if os(iOS)
+            // Apple TV app: a white Play capsule with round buttons beside it.
+            HStack(spacing: 12) {
+                Button(action: playVideo) {
+                    Label(String(localized: "video.context.play"), systemImage: "play.fill")
+                        .font(.headline)
+                        .frame(maxWidth: .infinity, minHeight: 50)
+                        .foregroundStyle(.black)
+                        .background(.white, in: Capsule())
+                        .contentShape(Capsule())
+                }
+                .buttonStyle(.plain)
+
+                Button { presentAddToPlaylist() } label: { appleTVCircle("plus") }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel(String(localized: "video.context.addToPlaylist"))
+
+                Button { toggleBookmark() } label: { appleTVCircle(isBookmarked ? "bookmark.fill" : "bookmark") }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel(isBookmarked ? String(localized: "video.removeBookmark") : String(localized: "video.bookmark"))
+
+                if let video = displayedVideo {
+                    ShareLink(item: appEnvironment?.shareURL(for: video) ?? video.shareURL) { appleTVCircle("square.and.arrow.up") }
+                        .buttonStyle(.plain)
+                }
+            }
+            verticalDownloadActionButton
+                .tint(Color(white: 0.2))
+            #endif
+            #if os(macOS)
             // Play, Download and Share (vertical layout)
             HStack(spacing: 12) {
                 // Play button
@@ -1356,6 +1396,7 @@ struct VideoInfoView: View {
             .fixedSize(horizontal: false, vertical: true)
             #endif
 
+            #if !os(iOS)
             // Add to Playlist and Bookmark
             HStack(spacing: 12) {
                 Button {
@@ -1379,6 +1420,7 @@ struct VideoInfoView: View {
                 }
                 .buttonStyle(.bordered)
             }
+            #endif
         }
         #if !os(macOS)
         .fontWeight(.semibold)

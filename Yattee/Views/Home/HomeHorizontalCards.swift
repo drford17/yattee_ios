@@ -21,9 +21,10 @@ struct HomeHorizontalCards: View {
     private let spacing: CGFloat = 60
     private let verticalPadding: CGFloat = 28
     #else
-    private let cardWidth: CGFloat = 180
-    private let cardHeight: CGFloat = 210
-    private let spacing: CGFloat = 28
+    // Apple TV app shelves: large 16:9 cards, about 1.5 on screen, tight spacing.
+    private let cardWidth: CGFloat = 260
+    private let cardHeight: CGFloat = 235
+    private let spacing: CGFloat = 14
     private let verticalPadding: CGFloat = 8
     #endif
 

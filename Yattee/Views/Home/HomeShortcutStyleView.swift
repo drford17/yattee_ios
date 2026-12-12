@@ -309,7 +309,7 @@ struct HomeShortcutStyleView: View {
     /// per-item subtitles so the Compact preview shows its second line.
     private func sampleSubtitle(for item: HomeShortcutItem) -> String {
         switch item {
-        case .openURL, .remoteControl:
+        case .openURL, .remoteControl, .liveTV:
             return ""
         case .playlists:
             return formatCount(sampleCount(for: item), singular: "home.count.playlist", plural: "home.count.playlists")

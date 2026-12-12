@@ -9,11 +9,13 @@
 import SwiftUI
 
 struct LiveTVView: View {
+    var initialCategory: String? = nil
     @Environment(\.appEnvironment) private var appEnvironment
+    @State private var store = IPTVHomeStore.shared
     @State private var signedIn = XtreamClient.shared.account != nil
     @State private var categories: [XtreamCategory] = []
     @State private var channels: [XtreamChannel] = []
-    @State private var selected: String = LiveTVView.favouritesID
+    @State private var selected: String = LiveTVView.allID
     @State private var query = ""
     @State private var loading = false
     @State private var error: String?
@@ -53,17 +55,26 @@ struct LiveTVView: View {
         .sheet(isPresented: $editingProvider) {
             NavigationStack { XtreamLoginView { editingProvider = false; Task { await load() } } }
         }
-        .task { if signedIn && channels.isEmpty { await load() } }
+        .task {
+            if let initialCategory { selected = initialCategory }
+            if signedIn && channels.isEmpty { await load() }
+        }
     }
 
     // MARK: - Guide
 
     private var shown: [XtreamChannel] {
-        var list = channels
+        // Providers put "*** Name ***" separator entries between channel blocks; they don't play.
+        var list = channels.filter { !$0.name.hasPrefix("***") && !$0.name.hasPrefix("###") && !$0.name.hasPrefix("---") }
         if selected == Self.favouritesID { list = list.filter { favourites.contains($0.id) } }
         else if selected != Self.allID { list = list.filter { $0.categoryID == selected } }
-        if !query.isEmpty { list = channels.filter { $0.name.localizedCaseInsensitiveContains(query) } }
+        if !query.isEmpty { list = channels.filter { !$0.name.hasPrefix("***") && $0.name.localizedCaseInsensitiveContains(query) } }
         return list
+    }
+
+    private var favouriteChannels: [XtreamChannel] {
+        let byID = Dictionary(channels.map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })
+        return favourites.ids.compactMap { byID[$0] }
     }
 
     private var guide: some View {
@@ -73,6 +84,20 @@ struct LiveTVView: View {
                     Label(error, systemImage: "exclamationmark.triangle.fill")
                         .foregroundStyle(.orange)
                         .padding(.horizontal)
+                }
+                if query.isEmpty && !favouriteChannels.isEmpty {
+                    Text(String(localized: "liveTV.favourites", defaultValue: "Favourites"))
+                        .font(.title2.bold())
+                        .padding(.horizontal)
+                    ScrollView(.horizontal, showsIndicators: false) {
+                        LazyHStack(alignment: .top, spacing: Self.spacing) {
+                            ForEach(favouriteChannels) { channel in
+                                ChannelCard(channel: channel, favourite: true) { play(channel) } toggleFavourite: { favourites.toggle(channel.id) }
+                                    .frame(width: Self.cardWidth)
+                            }
+                        }
+                        .padding(.horizontal)
+                    }
                 }
                 if query.isEmpty { chips }
                 if loading && channels.isEmpty {
@@ -110,9 +135,23 @@ struct LiveTVView: View {
     private var chips: some View {
         ScrollView(.horizontal, showsIndicators: false) {
             HStack(spacing: 8) {
-                chip(Self.favouritesID, String(localized: "liveTV.favourites", defaultValue: "Favourites"), icon: "star.fill")
                 chip(Self.allID, String(localized: "liveTV.all", defaultValue: "All"), icon: nil)
-                ForEach(categories) { c in chip(c.id, c.name, icon: nil) }
+                #if os(iOS)
+                NavigationLink { MoviesView() } label: {
+                    Label("Movies", systemImage: "film")
+                        .font(.subheadline.weight(.semibold))
+                        .padding(.horizontal, 14).padding(.vertical, 8)
+                        .background(Color.secondary.opacity(0.18), in: Capsule())
+                }
+                .buttonStyle(.plain)
+                #endif
+                ForEach(categories) { c in
+                    chip(c.id, c.name, icon: store.contains(.live, c.id) ? "house.fill" : nil)
+                        .contextMenu {
+                            Button(store.contains(.live, c.id) ? "Remove from Home" : "Show on Home",
+                                   systemImage: store.contains(.live, c.id) ? "house.slash" : "house") { store.toggle(.live, c) }
+                        }
+                }
             }
             .padding(.horizontal)
         }
@@ -202,7 +241,7 @@ struct LiveTVView: View {
 // MARK: - Channel card
 
 /// Apple TV app style: a 16:9 tile with the channel's logo, then name, what's on now and its progress.
-private struct ChannelCard: View {
+struct ChannelCard: View {
     let channel: XtreamChannel
     let favourite: Bool
     let play: () -> Void
@@ -234,9 +273,9 @@ private struct ChannelCard: View {
                     }
                 }
                 VStack(alignment: .leading, spacing: 3) {
-                    Text(channel.name)
+                    Text(channel.displayName)
                         .font(.subheadline.weight(.semibold))
-                        .lineLimit(1)
+                        .lineLimit(2)
                     Text(now?.title ?? " ")
                         .font(.caption)
                         .foregroundStyle(.secondary)
@@ -332,5 +371,13 @@ struct XtreamLoginView: View {
             .disabled(busy || server.isEmpty || username.isEmpty || password.isEmpty)
         }
         .navigationTitle(String(localized: "liveTV.title", defaultValue: "Live TV"))
+    }
+}
+
+extension XtreamChannel {
+    /// "DE: Das Erste HD (720p)" → "Das Erste HD (720p)": the country prefix is noise once you're in a category.
+    var displayName: String {
+        guard let r = name.range(of: #"^[A-Z]{2,3}\s*[:|]\s*"#, options: .regularExpression) else { return name }
+        return String(name[r.upperBound...])
     }
 }

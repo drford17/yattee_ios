@@ -157,11 +157,8 @@ enum HomeSectionLayout: String, CaseIterable, Sendable {
     }
 
     static var platformDefault: HomeSectionLayout {
-        #if os(tvOS)
+        // Apple TV app: rows of large 16:9 cards (Up Next) on every platform.
         return .grid
-        #else
-        return .list
-        #endif
     }
 }
 
@@ -213,6 +210,7 @@ enum HomeShortcutItem: Codable, Hashable, Identifiable, Sendable {
     case channels
     case subscriptions
     case mediaSources
+    case liveTV
     case instanceContent(instanceID: UUID, contentType: InstanceContentType)
     case mediaSource(sourceID: UUID)
 
@@ -228,6 +226,7 @@ enum HomeShortcutItem: Codable, Hashable, Identifiable, Sendable {
         case .channels: return "channels"
         case .subscriptions: return "subscriptions"
         case .mediaSources: return "mediaSources"
+        case .liveTV: return "liveTV"
         case .instanceContent(let instanceID, let contentType):
             return "instance_\(instanceID.uuidString)_\(contentType.rawValue)"
         case .mediaSource(let sourceID):
@@ -240,7 +239,7 @@ enum HomeShortcutItem: Codable, Hashable, Identifiable, Sendable {
         #if os(tvOS)
         [.openURL, .remoteControl, .playlists, .bookmarks, .continueWatching, .history, .channels, .subscriptions, .mediaSources]
         #else
-        [.openURL, .remoteControl, .playlists, .bookmarks, .continueWatching, .history, .downloads, .channels, .subscriptions, .mediaSources]
+        [.openURL, .remoteControl, .liveTV, .playlists, .bookmarks, .continueWatching, .history, .downloads, .channels, .subscriptions, .mediaSources]
         #endif
     }
 
@@ -249,7 +248,7 @@ enum HomeShortcutItem: Codable, Hashable, Identifiable, Sendable {
         #if os(tvOS)
         [.openURL: true, .remoteControl: true, .playlists: true, .bookmarks: true, .continueWatching: false, .history: true, .channels: true, .subscriptions: false, .mediaSources: false]
         #else
-        [.openURL: true, .remoteControl: true, .playlists: false, .bookmarks: true, .continueWatching: false, .history: true, .downloads: false, .channels: false, .subscriptions: false, .mediaSources: false]
+        [.openURL: true, .remoteControl: true, .playlists: false, .bookmarks: true, .continueWatching: false, .history: true, .downloads: false, .channels: false, .subscriptions: false, .mediaSources: false, .liveTV: true]
         #endif
     }
 
@@ -267,6 +266,7 @@ enum HomeShortcutItem: Codable, Hashable, Identifiable, Sendable {
         case .channels: return "person.2"
         case .subscriptions: return "play.rectangle.on.rectangle"
         case .mediaSources: return "externaldrive.connected.to.line.below"
+        case .liveTV: return "tv"
         case .instanceContent(_, let contentType):
             return contentType.icon
         case .mediaSource:
@@ -288,6 +288,7 @@ enum HomeShortcutItem: Codable, Hashable, Identifiable, Sendable {
         case .channels: return String(localized: "home.shortcut.channels")
         case .subscriptions: return String(localized: "home.shortcut.subscriptions")
         case .mediaSources: return "Media Sources"
+        case .liveTV: return String(localized: "liveTV.title", defaultValue: "Live TV")
         case .instanceContent(_, let contentType):
             return contentType.localizedTitle
         case .mediaSource:
@@ -310,6 +311,7 @@ enum HomeShortcutItem: Codable, Hashable, Identifiable, Sendable {
         case .channels: return .red
         case .subscriptions: return .cyan
         case .mediaSources: return .brown
+        case .liveTV: return .red
         case .instanceContent(let instanceID, _):
             return Self.colorfulPalette[Self.stableIndex(for: instanceID.uuidString, count: Self.colorfulPalette.count)]
         case .mediaSource(let sourceID):
@@ -351,6 +353,7 @@ enum HomeShortcutItem: Codable, Hashable, Identifiable, Sendable {
         case channels
         case subscriptions
         case mediaSources
+        case liveTV
         case instanceContent
         case mediaSource
     }
@@ -379,6 +382,8 @@ enum HomeShortcutItem: Codable, Hashable, Identifiable, Sendable {
             try container.encode(CardType.subscriptions, forKey: .type)
         case .mediaSources:
             try container.encode(CardType.mediaSources, forKey: .type)
+        case .liveTV:
+            try container.encode(CardType.liveTV, forKey: .type)
         case .instanceContent(let instanceID, let contentType):
             try container.encode(CardType.instanceContent, forKey: .type)
             try container.encode(instanceID, forKey: .instanceID)
@@ -414,6 +419,8 @@ enum HomeShortcutItem: Codable, Hashable, Identifiable, Sendable {
             self = .subscriptions
         case .mediaSources:
             self = .mediaSources
+        case .liveTV:
+            self = .liveTV
         case .instanceContent:
             let instanceID = try container.decode(UUID.self, forKey: .instanceID)
             let contentType = try container.decode(InstanceContentType.self, forKey: .contentType)

@@ -461,6 +461,10 @@ struct HomeView: View {
             shortcutsSection
         }
         #endif
+        #if os(iOS)
+        // Live TV favourites and pinned IPTV categories (e.g. "Movies 2026"), one row each.
+        IPTVHomeShelves()
+        #endif
 
         ForEach(settingsManager?.visibleSections() ?? HomeSectionItem.defaultOrder.filter { HomeSectionItem.defaultVisibility[$0] == true }) { section in
             sectionView(for: section)
@@ -480,13 +484,15 @@ struct HomeView: View {
                 .fontWeight(.semibold)
             #else
             Button(action: action) {
+                // Apple TV app: big white title, grey chevron.
                 HStack(spacing: 4) {
                     Text(title)
-                        .fontWeight(.semibold)
+                        .font(.title2.bold())
+                        .foregroundStyle(.primary)
                     Image(systemName: "chevron.right")
-                        .font(.caption)
+                        .font(.title3.weight(.bold))
+                        .foregroundStyle(.secondary)
                 }
-                .foregroundStyle(accentColor)
             }
             .buttonStyle(.plain)
             #endif
@@ -682,6 +688,8 @@ struct HomeView: View {
             subscriptionsShortcutCard
         case .mediaSources:
             mediaSourcesShortcutCard
+        case .liveTV:
+            liveTVShortcutCard
         case .instanceContent(let instanceID, let contentType):
             instanceContentShortcutCard(instanceID: instanceID, contentType: contentType)
         case .mediaSource(let sourceID):
@@ -716,6 +724,8 @@ struct HomeView: View {
             subscriptionsShortcutRow
         case .mediaSources:
             mediaSourcesShortcutRow
+        case .liveTV:
+            liveTVShortcutRow
         case .instanceContent(let instanceID, let contentType):
             instanceContentShortcutRow(instanceID: instanceID, contentType: contentType)
         case .mediaSource(let sourceID):
@@ -910,6 +920,40 @@ struct HomeView: View {
         .buttonStyle(.plain)
         #endif
         .accessibilityIdentifier("home.shortcut.subscriptions")
+    }
+
+    private var liveTVShortcutCard: some View {
+        Button {
+            appEnvironment?.navigationCoordinator.navigate(to: .liveTV)
+        } label: {
+            HomeShortcutCardView(
+                icon: "tv",
+                title: HomeShortcutItem.liveTV.localizedTitle,
+                count: 0,
+                subtitle: XtreamClient.shared.account == nil ? "Set up" : "",
+                showsCount: false,
+                colorfulColor: HomeShortcutItem.liveTV.cardColor
+            )
+        }
+        #if os(tvOS)
+        .buttonStyle(TVHomeCardButtonStyle())
+        #else
+        .buttonStyle(.plain)
+        #endif
+        .accessibilityIdentifier("home.shortcut.liveTV")
+    }
+
+    private var liveTVShortcutRow: some View {
+        Button {
+            appEnvironment?.navigationCoordinator.navigate(to: .liveTV)
+        } label: {
+            HomeShortcutRowView(
+                icon: "tv",
+                title: HomeShortcutItem.liveTV.localizedTitle,
+                subtitle: ""
+            )
+        }
+        .buttonStyle(.plain)
     }
 
     private var mediaSourcesShortcutCard: some View {

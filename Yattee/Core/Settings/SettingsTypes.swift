@@ -71,7 +71,7 @@ enum AccentColor: String, CaseIterable, Codable {
     /// `SettingsManager.resolvedAccentColor` instead of this property.
     var color: Color {
         switch self {
-        case .default, .custom: return .blue  // System default accent color
+        case .default, .custom: return Color(red: 1, green: 0.271, blue: 0.227)  // Yattee red (#FF453A), as the icon
         case .red: return .red
         case .pink: return .pink
         case .orange: return .orange

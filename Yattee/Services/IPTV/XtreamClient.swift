@@ -32,6 +32,37 @@ struct XtreamChannel: Codable, Hashable, Sendable, Identifiable {
     let epgChannelID: String?
 }
 
+/// A film from the provider's video-on-demand catalogue.
+struct XtreamMovie: Hashable, Sendable, Identifiable {
+    let id: Int
+    let name: String
+    let poster: URL?
+    let categoryID: String?
+    let added: Date
+    let rating: Double?
+    let year: Int?
+    /// File container on the provider: mp4, mkv, …
+    let container: String
+
+    /// "Dune: Part Two (2024)" → "Dune: Part Two"; drops "DE: " style prefixes too.
+    var title: String {
+        var t = name
+        if let r = t.range(of: #"^[A-Z]{2,3}\s*[:|-]\s*"#, options: .regularExpression) { t = String(t[r.upperBound...]) }
+        if let r = t.range(of: #"\s*[\(\[]\d{4}[\)\]]\s*$"#, options: .regularExpression) { t = String(t[..<r.lowerBound]) }
+        return t
+    }
+}
+
+/// The detail page's extras (get_vod_info).
+struct XtreamMovieInfo: Hashable, Sendable {
+    var plot: String?
+    var genre: String?
+    var duration: TimeInterval?
+    var backdrop: URL?
+    var director: String?
+    var cast: String?
+}
+
 struct XtreamProgramme: Hashable, Sendable {
     let title: String
     let start: Date
@@ -157,6 +188,73 @@ actor XtreamClient {
         }
         epgCache[channel.id] = (.now, items)
         return items
+    }
+
+    // MARK: Movies (VOD)
+
+    func movieCategories() async throws -> [XtreamCategory] {
+        let (account, password) = try signedIn()
+        let rows = try await get(account, password: password, action: "get_vod_categories") as? [[String: Any]] ?? []
+        return rows.compactMap { r in
+            guard let id = Self.string(r["category_id"]), let name = r["category_name"] as? String else { return nil }
+            return XtreamCategory(id: id, name: name)
+        }
+    }
+
+    /// All films, or those of one category, newest first.
+    func movies(in categoryID: String? = nil) async throws -> [XtreamMovie] {
+        let (account, password) = try signedIn()
+        var extra: [URLQueryItem] = []
+        if let categoryID { extra.append(URLQueryItem(name: "category_id", value: categoryID)) }
+        let rows = try await get(account, password: password, action: "get_vod_streams", extra: extra) as? [[String: Any]] ?? []
+        return rows.compactMap { r -> XtreamMovie? in
+            guard let id = Self.int(r["stream_id"]), let name = r["name"] as? String else { return nil }
+            let icon = (r["stream_icon"] as? String).flatMap { $0.isEmpty ? nil : URL(string: $0) }
+            let added = Self.int(r["added"]).map { Date(timeIntervalSince1970: TimeInterval($0)) } ?? .distantPast
+            let rating = (r["rating"] as? Double) ?? (r["rating"] as? String).flatMap(Double.init)
+            var year = Self.int(r["year"])
+            if year == nil, let m = name.range(of: #"(19|20)\d{2}"#, options: .regularExpression) { year = Int(name[m]) }
+            return XtreamMovie(id: id, name: name, poster: icon, categoryID: Self.string(r["category_id"]), added: added,
+                               rating: rating.flatMap { $0 > 0 ? $0 : nil }, year: year,
+                               container: (r["container_extension"] as? String).flatMap { $0.isEmpty ? nil : $0 } ?? "mp4")
+        }
+        .sorted { $0.added > $1.added }
+    }
+
+    /// This year's films: the provider's "… 2026" category when there is one, else the newest additions from this year.
+    func newMovies(limit: Int = 30) async throws -> (title: String, movies: [XtreamMovie]) {
+        let year = Calendar.current.component(.year, from: .now)
+        let cats = try await movieCategories()
+        if let cat = cats.first(where: { $0.name.contains(String(year)) }) {
+            let list = try await movies(in: cat.id)
+            let title = cat.name.replacingOccurrences(of: #"^[A-Z]{2,3}\s*[:|-]\s*"#, with: "", options: .regularExpression)
+            return (title, Array(list.prefix(limit)))
+        }
+        let all = try await movies()
+        let fresh = all.filter { ($0.year ?? 0) >= year }
+        return ("Movies \(year)", Array((fresh.isEmpty ? all : fresh).prefix(limit)))
+    }
+
+    func movieInfo(_ movie: XtreamMovie) async -> XtreamMovieInfo {
+        guard let login = try? signedIn(),
+              let json = try? await get(login.0, password: login.1, action: "get_vod_info",
+                                       extra: [URLQueryItem(name: "vod_id", value: "\(movie.id)")]),
+              let info = (json as? [String: Any])?["info"] as? [String: Any]
+        else { return XtreamMovieInfo() }
+        let backdrop = (info["backdrop_path"] as? [String])?.first ?? (info["backdrop_path"] as? String)
+        let seconds = Self.int(info["duration_secs"]).map { TimeInterval($0) }
+        func text(_ k: String) -> String? { (info[k] as? String).flatMap { $0.trimmingCharacters(in: .whitespaces).isEmpty ? nil : $0 } }
+        return XtreamMovieInfo(plot: text("plot") ?? text("description"), genre: text("genre"), duration: seconds,
+                               backdrop: backdrop.flatMap(URL.init(string:)), director: text("director"), cast: text("cast") ?? text("actors"))
+    }
+
+    /// The film: `<server>/movie/<user>/<password>/<id>.<ext>`.
+    func movieURL(for movie: XtreamMovie) throws -> URL {
+        let (account, password) = try signedIn()
+        let enc = { (s: String) in s.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed.subtracting(CharacterSet(charactersIn: "/"))) ?? s }
+        guard let url = URL(string: "\(account.server.absoluteString)/movie/\(enc(account.username))/\(enc(password))/\(movie.id).\(movie.container)")
+        else { throw XtreamError.badServer }
+        return url
     }
 
     /// The live stream: `<server>/live/<user>/<password>/<id>.<m3u8|ts>`.
